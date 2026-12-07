@@ -13,8 +13,12 @@ def sort_findings(findings: list[ReviewFinding]) -> list[ReviewFinding]:
     )
 
 
-def print_terminal_report(results_by_file: dict[str, list[ReviewFinding]]) -> None:
+def print_terminal_report(
+    results_by_file: dict[str, list[ReviewFinding]],
+    skipped_files: dict[str, str] | None = None,
+) -> None:
     """Print a clean, file-grouped report and overall summary counts to the terminal."""
+    skipped = skipped_files or {}
     total_files = len(results_by_file)
     all_findings: list[ReviewFinding] = []
 
@@ -23,6 +27,12 @@ def print_terminal_report(results_by_file: dict[str, list[ReviewFinding]]) -> No
     print("=" * 70)
 
     for file_path, findings in results_by_file.items():
+        if file_path in skipped:
+            print(f"\nFile: {file_path}")
+            print("-" * 70)
+            print(f"  [SKIPPED] {skipped[file_path]}")
+            continue
+
         sorted_items = sort_findings(findings)
         all_findings.extend(sorted_items)
 
@@ -52,6 +62,8 @@ def print_terminal_report(results_by_file: dict[str, list[ReviewFinding]]) -> No
     print("SUMMARY")
     print("-" * 70)
     print(f"  Files scanned : {total_files}")
+    if skipped:
+        print(f"  Files skipped : {len(skipped)}")
     print(f"  Total issues  : {len(all_findings)}")
     print(f"  P1 / High     : {high_count}")
     print(f"  P2 / Medium   : {medium_count}")
