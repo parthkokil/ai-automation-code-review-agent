@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Automation Code Review Report</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: #f1f5f9;
+      color: #1e293b;
+      line-height: 1.5;
+      padding: 24px;
+    }
+    .container { max-width: 1180px; margin: 0 auto; }
+
+    /* Header */
+    .header {
+      background: linear-gradient(135deg, #1e293b, #334155);
+      color: #ffffff;
+      padding: 28px 32px;
+      border-radius: 14px;
+      margin-bottom: 24px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.15);
+    }
+    .header h1 { font-size: 26px; margin-bottom: 10px; }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      font-size: 14px;
+      color: #cbd5e1;
+    }
+    .meta-row strong { color: #ffffff; }
+
+    /* Summary Cards */
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: #ffffff;
+      padding: 20px;
+      border-radius: 12px;
+      border-top: 5px solid #64748b;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+    .card.high { border-top-color: #dc2626; }
+    .card.medium { border-top-color: #ea580c; }
+    .card.low { border-top-color: #16a34a; }
+    .card.clean { border-top-color: #0284c7; }
+    .card-label { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; font-weight: 600; }
+    .card-value { font-size: 32px; font-weight: 700; margin-top: 6px; }
+    .card.high .card-value { color: #dc2626; }
+    .card.medium .card-value { color: #ea580c; }
+    .card.low .card-value { color: #16a34a; }
+    .card.clean .card-value { color: #0284c7; }
+
+    /* Sections */
+    .section {
+      background: #ffffff;
+      padding: 24px;
+      border-radius: 12px;
+      margin-bottom: 24px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+    .section h2 {
+      font-size: 19px;
+      margin-bottom: 16px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #e2e8f0;
+      color: #0f172a;
+    }
+
+    /* Charts */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 20px;
+    }
+    .chart-box {
+      text-align: center;
+      background: #f8fafc;
+      padding: 16px;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+    }
+    .chart-box h3 { font-size: 15px; margin-bottom: 10px; color: #334155; }
+    .chart-box img { max-width: 100%; height: auto; border-radius: 6px; }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .badge-P1 { background: #dc2626; }
+    .badge-P2 { background: #ea580c; }
+    .badge-P3 { background: #16a34a; }
+    .badge-clean { background: #dcfce7; color: #166534; }
+    .badge-role { background: #e0f2fe; color: #075985; }
+    .badge-skipped { background: #fef3c7; color: #92400e; }
+
+    /* Fix These First */
+    .top-list { display: flex; flex-direction: column; gap: 12px; }
+    .top-item {
+      border-left: 4px solid #dc2626;
+      background: #fef2f2;
+      padding: 12px 16px;
+      border-radius: 8px;
+    }
+    .top-item.P2 { border-left-color: #ea580c; background: #fff7ed; }
+    .top-item.P3 { border-left-color: #16a34a; background: #f0fdf4; }
+    .top-item-title { font-weight: 600; margin-bottom: 4px; }
+
+    /* Priority Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    th { background: #f8fafc; font-weight: 600; color: #334155; }
+    tr:hover { background: #f8fafc; }
+
+    /* Expandable File Details */
+    details {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    summary {
+      cursor: pointer;
+      padding: 14px 16px;
+      background: #f8fafc;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    summary:hover { background: #f1f5f9; }
+    .file-body { padding: 16px; background: #ffffff; }
+    .finding-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .finding-card:last-child { margin-bottom: 0; }
+    pre {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 12px;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-size: 13px;
+      margin: 8px 0;
+    }
+    .fix-box {
+      background: #f0fdf4;
+      border-left: 4px solid #16a34a;
+      padding: 8px 12px;
+      border-radius: 4px;
+      margin-top: 8px;
+      font-size: 13px;
+    }
+    .clean-list { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; }
+    .clean-list li {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      color: #166534;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .empty-note { color: #64748b; font-style: italic; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <h1>AI Automation Code Review Report</h1>
+      <div class="meta-row">
+        <div>Project / Target: <strong>{{ project_name }}</strong></div>
+        <div>Generated: <strong>{{ generated_at }}</strong></div>
+        <div>Files Scanned: <strong>{{ files_scanned }}</strong></div>
+        <div>Total Issues: <strong>{{ total_issues }}</strong></div>
+      </div>
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="cards">
+      <div class="card high">
+        <div class="card-label">P1 / High</div>
+        <div class="card-value">{{ high_count }}</div>
+      </div>
+      <div class="card medium">
+        <div class="card-label">P2 / Medium</div>
+        <div class="card-value">{{ medium_count }}</div>
+      </div>
+      <div class="card low">
+        <div class="card-label">P3 / Low</div>
+        <div class="card-value">{{ low_count }}</div>
+      </div>
+      <div class="card clean">
+        <div class="card-label">Clean Files</div>
+        <div class="card-value">{{ clean_files|length }}</div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="section">
+      <h2>Visual Overview</h2>
+      {% if total_issues > 0 %}
+      <div class="charts-grid">
+        <div class="chart-box">
+          <h3>Issues by Type</h3>
+          <img src="data:image/png;base64,{{ pie_chart }}" alt="Issues by Type Pie Chart">
+        </div>
+        <div class="chart-box">
+          <h3>Issues per File</h3>
+          <img src="data:image/png;base64,{{ bar_chart }}" alt="Issues per File Bar Chart">
+        </div>
+      </div>
+      {% else %}
+      <p class="empty-note">All scanned files are clean (0 issues found) — no problem charts to display.</p>
+      {% endif %}
+    </div>
+
+    <!-- Fix These First -->
+    {% if top_issues %}
+    <div class="section">
+      <h2>Fix These First (Top {{ top_issues|length }})</h2>
+      <div class="top-list">
+        {% for item in top_issues %}
+        <div class="top-item {{ item.priority }}">
+          <div class="top-item-title">
+            <span class="badge badge-{{ item.priority }}">{{ item.priority }} | {{ item.severity }}</span>
+            &nbsp;{{ item.file_path }} (Line {{ item.line_number }}) — {{ item.issue_type }}
+          </div>
+          <div><strong>Problem:</strong> {{ item.problem }}</div>
+          <div><strong>Fix:</strong> {{ item.suggested_fix }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Priority Table -->
+    <div class="section">
+      <h2>All Findings (Sorted P1 &rarr; P3)</h2>
+      {% if all_findings %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Priority</th>
+              <th>File</th>
+              <th>Line</th>
+              <th>Issue Type</th>
+              <th>Problem</th>
+              <th>Suggested Fix</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in all_findings %}
+            <tr>
+              <td><span class="badge badge-{{ item.priority }}">{{ item.priority }} | {{ item.severity }}</span></td>
+              <td>{{ item.file_path }}</td>
+              <td>{{ item.line_number }}</td>
+              <td>{{ item.issue_type }}</td>
+              <td>{{ item.problem }}</td>
+              <td>{{ item.suggested_fix }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="empty-note">No issues found across any scanned file.</p>
+      {% endif %}
+    </div>
+
+    <!-- File-Wise Expandable Details -->
+    <div class="section">
+      <h2>File-Wise Details</h2>
+      {% for file_entry in file_sections %}
+      <details {% if file_entry.findings %}open{% endif %}>
+        <summary>
+          <span>
+            {{ file_entry.file_path }}
+            &nbsp;<span class="badge badge-role">{{ file_entry.role }}</span>
+          </span>
+          <span>
+            {% if file_entry.skipped_reason %}
+              <span class="badge badge-skipped">Skipped</span>
+            {% elif file_entry.findings %}
+              <span class="badge badge-P1">{{ file_entry.findings|length }} issue(s)</span>
+            {% else %}
+              <span class="badge badge-clean">Clean</span>
+            {% endif %}
+          </span>
+        </summary>
+        <div class="file-body">
+          {% if file_entry.skipped_reason %}
+            <p class="empty-note">Skipped: {{ file_entry.skipped_reason }}</p>
+          {% elif not file_entry.findings %}
+            <p class="empty-note">Clean — no issues found in this file.</p>
+          {% else %}
+            {% for item in file_entry.findings %}
+            <div class="finding-card">
+              <div>
+                <span class="badge badge-{{ item.priority }}">{{ item.priority }} | {{ item.severity }}</span>
+                &nbsp;<strong>Line {{ item.line_number }} — {{ item.issue_type }}</strong>
+              </div>
+              <pre><code>{{ item.code_snippet }}</code></pre>
+              <div><strong>Problem:</strong> {{ item.problem }}</div>
+              <div><strong>Why it matters:</strong> {{ item.why_it_matters }}</div>
+              <div class="fix-box"><strong>Suggested Fix:</strong> {{ item.suggested_fix }}</div>
+            </div>
+            {% endfor %}
+          {% endif %}
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+
+    <!-- Clean Files -->
+    <div class="section">
+      <h2>Clean Files</h2>
+      {% if clean_files %}
+      <ul class="clean-list">
+        {% for cf in clean_files %}
+        <li><strong>Clean</strong> — {{ cf.file_path }} ({{ cf.role }})</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="empty-note">No files had zero issues in this run.</p>
+      {% endif %}
+    </div>
+  </div>
+</body>
+</html>

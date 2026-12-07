@@ -6,22 +6,23 @@ from pathlib import Path
 from google import genai
 
 import config
-from report_generator import print_terminal_report
+from report_generator import generate_all_reports, print_terminal_report
 from reviewer import find_cross_file_duplicates, review_file, validate_api_key
 from scanner import scan_target
 from schema import ReviewFinding
 
 
 def main() -> None:
-    """Parse CLI arguments, scan Python files, run reviews, and print the report."""
+    """Parse CLI arguments, scan Python files, review them, and generate reports."""
     parser = argparse.ArgumentParser(
         description="AI-Powered Automation Code Review Agent"
     )
     parser.add_argument("target", help="Path to a Python file or project folder")
     args = parser.parse_args()
 
+    target_path = Path(args.target)
     try:
-        file_entries = scan_target(Path(args.target))
+        file_entries = scan_target(target_path)
         validate_api_key()
     except (FileNotFoundError, ValueError) as err:
         print(f"Error: {err}")
@@ -65,6 +66,15 @@ def main() -> None:
         roles_by_file=roles_by_file,
         skipped_files=skipped_files,
     )
+
+    json_path, html_path = generate_all_reports(
+        target_name=target_path.name or str(target_path),
+        results_by_file=results_by_file,
+        roles_by_file=roles_by_file,
+        skipped_files=skipped_files,
+    )
+    print(f"\nSaved JSON report : {json_path}")
+    print(f"Saved HTML report : {html_path}")
 
 
 if __name__ == "__main__":
