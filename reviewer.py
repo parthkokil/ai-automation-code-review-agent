@@ -11,8 +11,17 @@ from google.genai import errors, types
 from pydantic import ValidationError
 
 import config
-from prompts import SYSTEM_INSTRUCTION, build_user_prompt
-from schema import GeminiReviewResponse, ReviewFinding
+from prompts import (
+    CROSS_FILE_DUPLICATE_INSTRUCTION,
+    SYSTEM_INSTRUCTION,
+    build_cross_file_prompt,
+    build_user_prompt,
+)
+from schema import (
+    CrossFileDuplicateResponse,
+    GeminiReviewResponse,
+    ReviewFinding,
+)
 
 
 def validate_api_key() -> None:
@@ -32,18 +41,27 @@ def add_line_numbers(code: str) -> str:
     return "\n".join(f"{index}: {line}" for index, line in enumerate(lines, start=1))
 
 
-def enrich_finding(file_path: str, file_role: str, raw_finding) -> ReviewFinding:
-    """Attach file metadata and config-driven priority/severity to a Gemini finding."""
-    rule = config.PRIORITY_RULES.get(raw_finding.issue_type, config.DEFAULT_PRIORITY)
+def build_review_finding(
+    file_path: str,
+    file_role: str,
+    issue_type: str,
+    line_number: int,
+    code_snippet: str,
+    problem: str,
+    why_it_matters: str,
+    suggested_fix: str,
+) -> ReviewFinding:
+    """Build a ReviewFinding with priority/severity assigned from config.py."""
+    rule = config.PRIORITY_RULES.get(issue_type, config.DEFAULT_PRIORITY)
     return ReviewFinding(
         file_path=file_path,
         file_role=file_role,
-        issue_type=raw_finding.issue_type,
-        line_number=raw_finding.line_number,
-        code_snippet=raw_finding.code_snippet,
-        problem=raw_finding.problem,
-        why_it_matters=raw_finding.why_it_matters,
-        suggested_fix=raw_finding.suggested_fix,
+        issue_type=issue_type,
+        line_number=line_number,
+        code_snippet=code_snippet,
+        problem=problem,
+        why_it_matters=why_it_matters,
+        suggested_fix=suggested_fix,
         priority=rule["priority"],
         severity=rule["severity"],
     )
@@ -59,6 +77,30 @@ def format_api_error(err: errors.APIError) -> str:
     if code in (400, 401, 403):
         return f"API key rejected or invalid request (HTTP {code}). Check GEMINI_API_KEY in .env."
     return f"Gemini API error (HTTP {code}): {err}"
+
+
+def _call_structured_gemini(
+    client: genai.Client,
+    system_instruction: str,
+    user_prompt: str,
+    response_schema,
+):
+    """Send a structured-output request to Gemini and validate the parsed response."""
+    response = client.models.generate_content(
+        model=config.MODEL_NAME,
+        contents=user_prompt,
+        config=types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            temperature=config.TEMPERATURE,
+            response_mime_type="application/json",
+            response_schema=response_schema,
+        ),
+    )
+    if response.parsed is not None:
+        return response.parsed
+    if not response.text:
+        raise ValueError("Model returned an empty response.")
+    return response_schema.model_validate_json(response.text)
 
 
 def review_file(
@@ -81,22 +123,12 @@ def review_file(
     active_client = client or genai.Client()
 
     try:
-        response = active_client.models.generate_content(
-            model=config.MODEL_NAME,
-            contents=build_user_prompt(file_path, numbered_code),
-            config=types.GenerateContentConfig(
-                system_instruction=SYSTEM_INSTRUCTION,
-                temperature=config.TEMPERATURE,
-                response_mime_type="application/json",
-                response_schema=GeminiReviewResponse,
-            ),
+        parsed = _call_structured_gemini(
+            active_client,
+            SYSTEM_INSTRUCTION,
+            build_user_prompt(file_path, file_role, numbered_code),
+            GeminiReviewResponse,
         )
-        parsed = response.parsed
-        if parsed is None:
-            if not response.text:
-                raise ValueError("Model returned an empty response.")
-            parsed = GeminiReviewResponse.model_validate_json(response.text)
-
     except errors.APIError as err:
         reason = format_api_error(err)
         print(f"  [WARNING] Skipping {file_path} -> {reason}")
@@ -110,5 +142,65 @@ def review_file(
         print(f"  [WARNING] Skipping {file_path} -> {reason}")
         return [], reason
 
-    findings = [enrich_finding(file_path, file_role, item) for item in parsed.findings]
+    findings = [
+        build_review_finding(
+            file_path=file_path,
+            file_role=file_role,
+            issue_type=item.issue_type,
+            line_number=item.line_number,
+            code_snippet=item.code_snippet,
+            problem=item.problem,
+            why_it_matters=item.why_it_matters,
+            suggested_fix=item.suggested_fix,
+        )
+        for item in parsed.findings
+    ]
     return findings, None
+
+
+def find_cross_file_duplicates(
+    file_entries: list[tuple[Path, str]],
+    client: genai.Client | None = None,
+) -> list[ReviewFinding]:
+    """Run one final Gemini pass across all scanned files to spot cross-file duplicates."""
+    bundle: list[tuple[str, str, str]] = []
+    roles_lookup: dict[str, str] = {}
+
+    for path_obj, role in file_entries:
+        try:
+            text = path_obj.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if text.strip():
+            path_str = str(path_obj)
+            bundle.append((path_str, role, add_line_numbers(text)))
+            roles_lookup[path_str] = role
+
+    if len(bundle) < 2:
+        return []
+
+    active_client = client or genai.Client()
+    try:
+        parsed = _call_structured_gemini(
+            active_client,
+            CROSS_FILE_DUPLICATE_INSTRUCTION,
+            build_cross_file_prompt(bundle),
+            CrossFileDuplicateResponse,
+        )
+    except (errors.APIError, httpx2.HTTPError, OSError, ValidationError, json.JSONDecodeError, ValueError) as err:
+        print(f"  [WARNING] Cross-file duplicate check skipped -> {err}")
+        return []
+
+    return [
+        build_review_finding(
+            file_path=item.file_path,
+            file_role=roles_lookup.get(item.file_path, "Other"),
+            issue_type="Duplicate code",
+            line_number=item.line_number,
+            code_snippet=item.code_snippet,
+            problem=item.problem,
+            why_it_matters=item.why_it_matters,
+            suggested_fix=item.suggested_fix,
+        )
+        for item in parsed.findings
+    ]

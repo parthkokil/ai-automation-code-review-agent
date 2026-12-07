@@ -29,6 +29,23 @@ class GeminiReviewResponse(BaseModel):
     findings: list[GeminiFinding]
 
 
+class CrossFileDuplicateFinding(BaseModel):
+    """Duplicate code finding returned by the cross-file comparison pass."""
+
+    file_path: str = Field(description="Exact file path where the duplicate appears")
+    line_number: int = Field(description="1-based starting line of the duplicated block")
+    code_snippet: str = Field(description="Short snippet from the duplicated block")
+    problem: str = Field(description="Which files share this duplicated logic")
+    why_it_matters: str = Field(description="Maintenance risk of keeping duplicate blocks")
+    suggested_fix: str = Field(description="Where to extract the shared logic (fixture/Page Object/utility)")
+
+
+class CrossFileDuplicateResponse(BaseModel):
+    """Top-level wrapper for cross-file duplicate findings."""
+
+    findings: list[CrossFileDuplicateFinding]
+
+
 class ReviewFinding(BaseModel):
     """Complete finding enriched with file metadata and priority rules."""
 

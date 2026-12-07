@@ -15,20 +15,23 @@ def sort_findings(findings: list[ReviewFinding]) -> list[ReviewFinding]:
 
 def print_terminal_report(
     results_by_file: dict[str, list[ReviewFinding]],
+    roles_by_file: dict[str, str] | None = None,
     skipped_files: dict[str, str] | None = None,
 ) -> None:
     """Print a clean, file-grouped report and overall summary counts to the terminal."""
+    roles = roles_by_file or {}
     skipped = skipped_files or {}
     total_files = len(results_by_file)
     all_findings: list[ReviewFinding] = []
 
-    print("=" * 70)
+    print("\n" + "=" * 70)
     print("AI AUTOMATION CODE REVIEW REPORT")
     print("=" * 70)
 
     for file_path, findings in results_by_file.items():
+        role = roles.get(file_path, "Other")
         if file_path in skipped:
-            print(f"\nFile: {file_path}")
+            print(f"\nFile: {file_path}  (Role: {role})")
             print("-" * 70)
             print(f"  [SKIPPED] {skipped[file_path]}")
             continue
@@ -36,7 +39,6 @@ def print_terminal_report(
         sorted_items = sort_findings(findings)
         all_findings.extend(sorted_items)
 
-        role = sorted_items[0].file_role if sorted_items else "Other"
         print(f"\nFile: {file_path}  (Role: {role})")
         print("-" * 70)
 
