@@ -1,0 +1,16 @@
+# Secrets - NEVER commit API keys!
+.env
+
+# Virtual environment
+.venv/
+venv/
+
+# Python cache files
+__pycache__/
+*.pyc
+
+# Generated reports (may contain code snippets)
+reports/
+
+# PyTest cache
+.pytest_cache/
